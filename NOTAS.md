@@ -14,16 +14,28 @@ manda lo más reciente y corrige la nota.
 - **Base v9:** `_migrar_v9` reconstruye `historial_estados` para que su CHECK acepte `automatico` (mismas filas y
   mismos id). Desde la v9, volver a una imagen anterior exige restaurar la referencia de base previa: ver
   `REVERSION_FASE_A.md`, Caso 2.
-- **Dónde está desplegada:** en ESTE PC (usuario `sofia`) el contenedor `jobtracker` corre la v9 desde el 30-11-2026
-  (imagen `sha256:1551c8a0fe95…`, base v9, integrity_check ok). El autocierre cerró 16 postulaciones ese día:
-  postuladas 47 → 31, `historial_estados` 782 → 798. Imagen anterior: `job-tracker:pre-autocierre-20261130`;
-  referencia `ofertas_pre_autocierre_20261130.db` (v8, sha256 `855778DB…16255A0`). En el OTRO PC no está desplegada.
-- **Riesgo hasta desplegar `fix/auditoria-v9`:** la imagen en producción y todas las anteriores apartan una base de
-  versión mayor y crean una vacía. El arreglo (`BaseMasNueva`) tiene que llegar ANTES de cualquier vuelta atrás o de
-  desplegar la v9 en otro PC con base real.
-- **Pendiente del despliegue del 30-11:** la referencia no se tomó con la API de backup ni hay copia en el volumen;
-  la reversión no está probada; en `/tmp` del contenedor quedan `huellas.py`, `recerrar.py`, `ref.py` y
-  `tmp_recerrar.py` (de root: el usuario `jt` no puede borrarlos; se van al recrear el contenedor).
+- **Dónde está desplegada:** en ESTE PC (usuario `sofia`) el contenedor `jobtracker` corre la v9 desde el 30-11-2026.
+  El autocierre cerró 16 postulaciones ese día: postuladas 47 → 31, `historial_estados` 782 → 798. En el OTRO PC no
+  está desplegada.
+- **Arreglo de la auditoría desplegado (30-11-2026, `main` `4aba1c4`):** imagen `job-tracker-jobtracker:latest` =
+  `sha256:0a0a83f9018f…`, con `BaseMasNueva`. Una imagen anterior que abra esta base ya no la aparta: se detiene.
+  Imagen anterior: `job-tracker:pre-fix-auditoria-20261130` (`1551c8a0fe95…`, v9 sin el arreglo).
+- **Estado final real (30-11-2026, verificado contra el contenedor):** `healthy`, imagen `0a0a83f9018f…`,
+  user_version 9, integrity_check ok, 11406 ofertas, 30 postuladas, 801 en `historial_estados`.
+  **La base activa es el respaldo `ofertas_manual_20261130-181101.db` restaurado** (sha256
+  `babb3a8573084e1da3580aa449771557801532b8f7cdc9883713752a1bce20cb`): en la prueba del Caso 2 la base en vivo se
+  sobrescribió con la referencia v8 en vez de apartarse. El contenido no se perdió: el respaldo era de minutos antes
+  y su sha256 es idéntico al de la referencia del despliegue del arreglo. Detalle completo en `REVERSION_FASE_A.md`.
+- **Caso 2 PROBADO (30-11-2026)** en ida (v8) y vuelta (v9), con tres desviaciones registradas en
+  `REVERSION_FASE_A.md`. De ahí salen tres reglas obligatorias para cualquier operación en `/datos`: apartar la base en
+  vivo antes de poner una referencia, volver desde el archivo apartado, y dueño `1000:1000` antes de levantar.
+- **Archivos del 30-11 en el volumen `/datos`:** `ofertas_manual_20261130-180359.db` (referencia del arreglo, v9) y
+  `ofertas_ref_v8_20261130.db` (copia de la referencia pre-v9, v8, sha256 `855778db…16255a0`). La copia duplicada
+  `ofertas_en_vivo_v8_20261130.db` se borró tras comprobar que su sha256 era idéntico.
+- **Pendiente del despliegue del 30-11:** la referencia v8 (`ofertas_pre_autocierre_20261130.db`) se tomó con
+  `shutil.copy` y no con la API de backup; la prueba del Caso 2 la validó igual (integrity_check ok, conteos
+  esperados). Los scripts de root en `/tmp` del contenedor se fueron al recrearlo; queda solo `verif.py`, de la
+  verificación final, que se va con la próxima recreación.
 
 ### Dos PCs: la base real está en el OTRO PC (10-11-2026)
 - **Base real (con las ofertas y postulaciones):** en el otro PC (usuario `sofia`). Toda la línea base de
