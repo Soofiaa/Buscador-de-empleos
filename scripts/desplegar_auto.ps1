@@ -4,9 +4,54 @@
 # Si cualquier paso falla vuelve a la imagen anterior. Una migración que crea tablas falla la comparación a propósito:
 # esas se despliegan a mano con la skill `desplegar` (que declara las tablas nuevas).
 $ErrorActionPreference = "Stop"
+
+# La carpeta de referencias del primer candidato que exista o se pueda crear. Cada PC tiene su usuario: el otro PC
+# usa C:/Users/sofia, y en uno donde esa ruta no existe Docker no puede crearla (acceso denegado en C:\Users).
+function Resolver-Refs([string[]]$opciones) {
+    foreach ($opcion in $opciones) {
+        if (Test-Path -LiteralPath $opcion -PathType Container) { return $opcion }
+        try {
+            New-Item -ItemType Directory -Force -Path $opcion -ErrorAction Stop | Out-Null
+        } catch {
+            Write-Host "carpeta de referencias no disponible: $opcion ($($_.Exception.Message))"
+            continue
+        }
+        # New-Item -Force no siempre lanza error cuando no puede crear la carpeta: se comprueba que exista de verdad
+        if (Test-Path -LiteralPath $opcion -PathType Container) { return $opcion }
+        Write-Host "carpeta de referencias no disponible: $opcion (no quedo creada)"
+    }
+    throw "no hay carpeta de referencias: no existe ni se pudo crear ninguna de estas rutas: $($opciones -join ' ; ')"
+}
+
+# JT_TOKEN del .env que usa compose; si falta o está vacío, se genera y se guarda ahí ANTES de levantar el contenedor,
+# para que el contenedor y este chequeo usen el mismo. El valor nunca se escribe en la salida.
+function Resolver-Token([string]$archivo, [string]$python) {
+    if (-not $archivo -or -not (Test-Path -LiteralPath $archivo -PathType Leaf)) {
+        throw "JT_ENV_FILE no apunta a un archivo .env existente: '$archivo'"
+    }
+    $lineas = @(Get-Content -LiteralPath $archivo)
+    $token = ""
+    foreach ($linea in $lineas) {
+        if ($linea -match '^\s*JT_TOKEN\s*=\s*(.*?)\s*$') { $token = $Matches[1].Trim('"', "'") }
+    }
+    if ($token) {
+        Write-Host "JT_TOKEN: ya existia en $archivo"
+        return $token
+    }
+    $token = (& $python -c "import secrets; print(secrets.token_urlsafe(32))").Trim()
+    if ($LASTEXITCODE -ne 0 -or -not $token) { throw "no se pudo generar JT_TOKEN" }
+    $lineas = @($lineas | Where-Object { $_ -notmatch '^\s*JT_TOKEN\s*=' }) + "JT_TOKEN=$token"
+    Set-Content -LiteralPath $archivo -Value $lineas -Encoding utf8NoBOM
+    Write-Host "JT_TOKEN: se genero uno nuevo y se guardo en $archivo"
+    return $token
+}
+
 $py = Join-Path $env:JT_RUNNER_DIR "venv\Scripts\python.exe"
 $tmp = Join-Path $env:RUNNER_TEMP "desplegar"
-$refs = "C:/Users/sofia/Respaldos/job-tracker-referencias"
+$refs = Resolver-Refs @("C:/Users/sofia/Respaldos/job-tracker-referencias",
+                        (Join-Path $env:USERPROFILE "Respaldos\job-tracker-referencias"))
+Write-Host "carpeta de referencias: $refs"
+$token = Resolver-Token $env:JT_ENV_FILE $py
 $sello = Get-Date -Format "yyyyMMdd-HHmmss"
 $previa = "job-tracker:pre_auto_$sello"
 $nombre = "ofertas_pre_auto_$sello.db"
@@ -54,7 +99,8 @@ docker exec jobtracker python /tmp/huellas.py /datos/ofertas.db > "$tmp\despues.
 if ($LASTEXITCODE -ne 0) { Volver "las huellas de la base cambiaron" }
 
 foreach ($ruta in "/", "/api/estado", "/api/ofertas", "/api/respaldo") {
-    $codigo = curl.exe -s -o NUL -w "%{http_code}" "http://127.0.0.1:8765$ruta"
+    # /api/* exige X-JT-Token (salvo /api/estado); sin él responde 401 y se volvería atrás un despliegue sano
+    $codigo = curl.exe -s -o NUL -w "%{http_code}" -H "X-JT-Token: $token" "http://127.0.0.1:8765$ruta"
     if ($codigo -ne "200") { Volver "$ruta respondio $codigo" }
 }
 
