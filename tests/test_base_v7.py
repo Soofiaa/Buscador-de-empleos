@@ -112,14 +112,28 @@ def test_fallo_en_la_migracion_no_cambia_nada(tmp_path):
     assert foto(ruta)[0][0][-1] == "" and [f for f in foto(ruta)[0] if f[0] == "a"][0][-2] == "cv"
 
 
-def test_una_version_desconocida_se_sigue_respaldando(tmp_path):
-    ruta = base_v6(str(tmp_path / "v10.db"))
+def test_una_version_desconocida_menor_se_sigue_respaldando(tmp_path):
+    ruta = base_v6(str(tmp_path / "v1.db"))
     con = sqlite3.connect(ruta)
-    con.execute("PRAGMA user_version = 10")
+    con.execute("PRAGMA user_version = 1")
     con.commit()
     con.close()
     buscar.conectar(ruta).close()
-    assert len(list(tmp_path.glob("v10_antigua_*.db"))) == 1
+    assert len(list(tmp_path.glob("v1_antigua_*.db"))) == 1
+
+
+def test_una_base_mas_nueva_detiene_la_app_sin_tocar_el_archivo(tmp_path):
+    """Una imagen anterior que abre una base ya migrada no debe apartarla y crear una vacía (las dos bases divergirían)."""
+    ruta = base_v6(str(tmp_path / "nueva.db"))
+    con = sqlite3.connect(ruta)
+    con.execute(f"PRAGMA user_version = {buscar.VERSION_DB + 1}")
+    con.commit()
+    con.close()
+    antes = hashlib.sha256(Path(ruta).read_bytes()).hexdigest()
+    with pytest.raises(buscar.BaseMasNueva, match=f"versión {buscar.VERSION_DB + 1}"):
+        buscar.conectar(ruta)
+    assert hashlib.sha256(Path(ruta).read_bytes()).hexdigest() == antes          # ni un byte cambió
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["nueva.db"]            # ni *_antigua_*, ni -wal, ni base nueva
 
 
 def test_base_ocupada_no_escribe_nada_a_medias(tmp_path, monkeypatch):

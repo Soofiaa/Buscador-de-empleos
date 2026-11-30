@@ -17,7 +17,8 @@ en producción, lo aprobado y lo pendiente.
 
 ## Estructura
 - `buscar.py`: base de datos (conectar, migraciones, transaccion), búsqueda, seguimiento (marcar, nota, manual),
-  historial de estados, exportar. `VERSION_DB = 7`.
+  historial de estados, exportar, autocierre de postuladas (`cerrar_vencidas`). `VERSION_DB = 9`. Una base con
+  versión MAYOR detiene la app (`BaseMasNueva`) sin tocar el archivo.
 - `telemetria.py`: telemetría pasiva de corridas, solo contadores por fuente en `corridas.detalle` (sin URLs ni
   términos; JobSpy se mide como consultas).
 - `filtros.py`: clasificar (tipos A/B/S/M, SAP/ERP, soporte), sin_genero, plural, ahora_chile. Categorías:
@@ -54,9 +55,10 @@ en producción, lo aprobado y lo pendiente.
   (tipografías locales en `web/fuentes`, lista blanca).
 - Base: escrituras con `transaccion(con)` (BEGIN IMMEDIATE); base ocupada → 503; errores de datos → `ErrorDatos`.
 - **Solo `_cambiar_seguimiento()` escribe estado, fase y fecha_postulacion** (lo vigila tests/test_fase_c1.py).
-- `historial_estados` es aditiva (la base sigue en v7) y solo de agregado (triggers). Una migración que reconstruya
-  `ofertas` debe recrear sus triggers (`buscar.DDL_HISTORIAL`).
-- Orígenes del historial: tablero, lista, modal (los envía la página); manual y deshacer (los pone el servidor).
+- `historial_estados` es solo de agregado (triggers). Desde la v9 ya no es aditiva: `_migrar_v9` la reconstruyó para
+  aceptar el origen `automatico`. Una migración que reconstruya `ofertas` o el historial debe recrear sus triggers
+  (`buscar.DDL_HISTORIAL`).
+- Orígenes del historial: tablero, lista, modal (los envía la página); manual, deshacer y automatico (los pone el servidor).
 - Rutas y carpetas fijadas por configuración, nunca por un pedido. Límites de cuerpo por ruta (413).
 - Singular/plural con `plural()` (Python) y `TXT`/`plural()` (JS).
 

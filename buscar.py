@@ -470,18 +470,34 @@ def _migrar_antiguas(con, version: int) -> int:
     return repetidas
 
 
+class BaseMasNueva(RuntimeError):
+    """La base tiene una versión MAYOR que la que entiende este código (p. ej. una imagen anterior abriendo una base
+    ya migrada): no se toca el archivo, la app se detiene."""
+
+
 def conectar(path=None) -> sqlite3.Connection:
-    """Abre la base y la lleva a la versión actual. Si la versión es desconocida, v1 (version 0 con tabla ofertas)
-    o incompatible, la respalda y reinicia. El esquema base se crea si falta (idempotente), y cada salto
-    de versión va en UNA transacción (BEGIN IMMEDIATE): si algo falla a mitad de camino, la base queda exactamente
-    como estaba."""
+    """Abre la base y la lleva a la versión actual. Si la versión es MAYOR que VERSION_DB, se detiene con BaseMasNueva
+    sin tocar el archivo. Si es v1 (version 0 con tabla ofertas) o 1, la respalda y reinicia. El esquema base se crea si
+    falta (idempotente), y cada salto de versión va en UNA transacción (BEGIN IMMEDIATE): si algo falla a mitad de
+    camino, la base queda exactamente como estaba."""
     path = path or config.DB_PATH
+    if os.path.exists(path):                  # antes de _abrir: su PRAGMA journal_mode = WAL ya escribe en el archivo
+        previa = sqlite3.connect(path)
+        try:
+            version = previa.execute("PRAGMA user_version").fetchone()[0]
+        finally:
+            previa.close()
+        if version > VERSION_DB:
+            raise BaseMasNueva(
+                f"La base {path} está en la versión {version} y este código solo entiende hasta la {VERSION_DB}. "
+                "No se tocó nada. Usa la versión del código que corresponde a esta base, o restaura la referencia "
+                "de base de antes de la migración (ver REVERSION_FASE_A.md).")
     con = _abrir(path)
     existe = con.execute(
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name='ofertas'").fetchone()
     version = con.execute("PRAGMA user_version").fetchone()[0]
 
-    # Respaldo inmediato si la tabla ofertas existe pero la versión es v1 (0) o desconocida/incompatible
+    # Respaldo inmediato si la tabla ofertas existe pero la versión es v1 (0) o 1 (las mayores ya se rechazaron arriba)
     if existe and version not in (2, 3, 4, 5, 6, 7, 8, VERSION_DB):
         con.close()
         base, ext = os.path.splitext(path)

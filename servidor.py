@@ -159,8 +159,6 @@ class Aplicacion:
         self.buscar_fn = buscar_fn or buscar.buscar_ofertas
         self._lock = threading.Lock()
         self.estado = {"buscando": False, "mensaje": "", "error": ""}
-        self.trabajos = {"buscar": (self.estado, self.buscar_fn, "Búsqueda terminada: ",
-                                    ("oferta relevante nueva", "ofertas relevantes nuevas"))}
         self.hilo = None
         self.carpeta_respaldos = config.RESPALDOS_DIR if carpeta_respaldos is None else carpeta_respaldos
         self.reloj = reloj or buscar.ahora_chile         # inyectable: las pruebas usan un reloj simulado
@@ -458,6 +456,8 @@ def crear_servidor(app: Aplicacion, puerto: int = None, host: str = None) -> Thr
                     return self._json(502, {"error": aviso["error"]})
                 return self._json(200, {"ok": True, "aviso": aviso})
             if ruta == "/api/ia":
+                if not isinstance(datos, dict):
+                    return self._json(400, {"error": "formato inválido"})
                 url_oferta = datos.get("url")
                 titulo = datos.get("titulo", "")
                 empresa = datos.get("empresa", "")

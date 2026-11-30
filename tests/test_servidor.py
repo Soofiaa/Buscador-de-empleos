@@ -192,6 +192,12 @@ def test_cambiar_estado_se_guarda(srv):
     assert pedir(puerto, "POST", "/api/marcar", [1, 2])[0] == 400
 
 
+def test_api_ia_con_cuerpo_lista_responde_400(srv):
+    _, puerto, _ = srv
+    st, _, cuerpo = pedir(puerto, "POST", "/api/ia", [1, 2])     # antes: AttributeError y la conexión se cortaba
+    assert st == 400 and json.loads(cuerpo)["error"] == "formato inválido"
+
+
 def test_rechaza_host_y_origen_no_locales(srv):
     _, puerto, _ = srv
     for cab in ({"Host": "evil.example.com"}, {"Origin": "https://evil.example.com"}):

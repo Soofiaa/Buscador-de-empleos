@@ -6,6 +6,25 @@ manda lo más reciente y corrige la nota.
 
 ## Estado actual (se actualiza en cada despliegue; leer al empezar cada sesión)
 
+### v9 y autocierre de postuladas (30-11-2026)
+- **Qué hace:** las ofertas en «Postulada» con 30 días o más pasan solas a «No seleccionada» (`rechazada`), una vez
+  por día de Chile, al cargar `/api/ofertas` (`buscar.cerrar_vencidas`). Cuenta desde el historial; sin historial,
+  desde `fecha_postulacion`; sin fecha, no se cierra. Solo «Postulada» («En entrevista» no). Queda en el historial con
+  origen `automatico`. Las «No seleccionada» salieron de Seguimiento y quedan en Descartadas. Commit `efca103`.
+- **Base v9:** `_migrar_v9` reconstruye `historial_estados` para que su CHECK acepte `automatico` (mismas filas y
+  mismos id). Desde la v9, volver a una imagen anterior exige restaurar la referencia de base previa: ver
+  `REVERSION_FASE_A.md`, Caso 2.
+- **Dónde está desplegada:** en ESTE PC (usuario `sofia`) el contenedor `jobtracker` corre la v9 desde el 30-11-2026
+  (imagen `sha256:1551c8a0fe95…`, base v9, integrity_check ok). El autocierre cerró 16 postulaciones ese día:
+  postuladas 47 → 31, `historial_estados` 782 → 798. Imagen anterior: `job-tracker:pre-autocierre-20261130`;
+  referencia `ofertas_pre_autocierre_20261130.db` (v8, sha256 `855778DB…16255A0`). En el OTRO PC no está desplegada.
+- **Riesgo hasta desplegar `fix/auditoria-v9`:** la imagen en producción y todas las anteriores apartan una base de
+  versión mayor y crean una vacía. El arreglo (`BaseMasNueva`) tiene que llegar ANTES de cualquier vuelta atrás o de
+  desplegar la v9 en otro PC con base real.
+- **Pendiente del despliegue del 30-11:** la referencia no se tomó con la API de backup ni hay copia en el volumen;
+  la reversión no está probada; en `/tmp` del contenedor quedan `huellas.py`, `recerrar.py`, `ref.py` y
+  `tmp_recerrar.py` (de root: el usuario `jt` no puede borrarlos; se van al recrear el contenedor).
+
 ### Dos PCs: la base real está en el OTRO PC (10-11-2026)
 - **Base real (con las ofertas y postulaciones):** en el otro PC (usuario `sofia`). Toda la línea base de
   «Producción y base» de abajo es de ESA base. Sus últimos respaldos son del 09-11-2026; en este PC solo están sus
