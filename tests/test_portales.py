@@ -446,6 +446,8 @@ def test_chumi_detalle_antiguo_no_se_guarda_ni_se_vuelve_a_pedir(con, monkeypatc
     monkeypatch.setattr(config, "TERMINOS_CHUMI", ["página 1"])
     monkeypatch.setitem(config.MAX_DETALLES, "chumi", 2)
     ahora = datetime(2026, 11, 10, 12, 0, tzinfo=ZONA)
+    # completar() mira el reloj real para el vencimiento: se fija en `ahora`, si no la prueba caduca el 21-11-2026
+    monkeypatch.setattr(chumi, "datetime", type("Reloj", (datetime,), {"now": classmethod(lambda cls, tz=None: ahora)}))
     respuestas = {"trabajos?page=": (200, leer("chumi_trabajos.html")), "/trabajos/": (200, leer("chumi_detalle.html"))}
     st = {"encontradas": 0, "relevantes": 0, "sin_chile": 0, "errores": 0}
     cli = Falso(respuestas)
