@@ -45,7 +45,7 @@ from robots import GestorRobots
 from filtros import (ORDEN_MODALIDAD, ORDEN_PRIORIDAD, ZONA, ahora_chile, antiguedad, base_oferta, ciudad_de,
                      clasificar, clave_oferta, normalizar, numero, plural, sin_genero, texto)
 
-VERSION_DB = 8
+VERSION_DB = 9
 salida = print   # salida por defecto (consola)
 # el servidor pone aquí, en el hilo de cada búsqueda, a quién avisar: así «Buscar» y «Explorar» no se mezclan
 salida_del_hilo = threading.local()
@@ -128,6 +128,7 @@ AJUSTES_POR_DEFECTO = {          # se insertan solo si faltan; la Automatizació
     "fuentes_activas": {s: True for s in config.SITIOS},
     "alertas": {"notificar_navegador": False, "sueldo_minimo": None},
     "soporte": {"incluir": True},   # mostrar la categoría Soporte TI en Ofertas (si no, va a "Fuera de perfil")
+    "autocierre": {"ultimo_dia": ""},  # última vez (AAAA-MM-DD) que se cerraron postulaciones de +30 días
 }
 
 
@@ -326,7 +327,7 @@ def _migrar_v7(con) -> None:
 # Tabla ADITIVA: la base sigue en v7, así que el código anterior la abre igual y solo la ignora (volver atrás = cambiar
 # la imagen). Es solo de agregado y lo garantiza la base: triggers que abortan UPDATE y DELETE del historial, y que
 # impiden cambiar la url o borrar una oferta que tenga historial (sus filas quedarían huérfanas).
-ORIGENES_HISTORIAL = ("tablero", "modal", "lista", "manual", "deshacer")
+ORIGENES_HISTORIAL = ("tablero", "modal", "lista", "manual", "deshacer", "automatico")
 ORIGENES_DE_LA_PAGINA = ("tablero", "lista", "modal")      # 'manual' y 'deshacer' los fija SIEMPRE el servidor
 CAMPOS_HISTORIAL = ("estado", "fase", "fecha_postulacion")  # solo _cambiar_seguimiento() los escribe
 DDL_HISTORIAL = {                # nombre -> sentencia, en orden (la tabla antes que su índice y sus triggers)
@@ -340,7 +341,7 @@ DDL_HISTORIAL = {                # nombre -> sentencia, en orden (la tabla antes
         fase_nueva    TEXT NOT NULL,
         fecha_nueva   TEXT NOT NULL,
         cambiado_en   TEXT NOT NULL,
-        origen        TEXT NOT NULL CHECK (origen IN ('tablero', 'modal', 'lista', 'manual', 'deshacer')))""",
+        origen        TEXT NOT NULL CHECK (origen IN ('tablero', 'modal', 'lista', 'manual', 'deshacer', 'automatico')))""",
     "historial_por_oferta": "CREATE INDEX IF NOT EXISTS historial_por_oferta ON historial_estados (url, id)",
     "historial_sin_update": """CREATE TRIGGER IF NOT EXISTS historial_sin_update BEFORE UPDATE ON historial_estados
         BEGIN SELECT RAISE(ABORT, 'historial_estados: solo se agregan filas'); END""",
@@ -422,6 +423,39 @@ def _migrar_v8(con) -> None:
     (la de hoy) no hace nada, así que es seguro correrla sobre cualquier base v7."""
     if "grupo" not in {r[1] for r in con.execute("PRAGMA table_info(corridas)")}:
         con.execute("ALTER TABLE corridas ADD COLUMN grupo TEXT")       # las filas viejas quedan sin grupo: se agrupan por tiempo
+    con.execute("PRAGMA user_version = 8")
+
+
+def _migrar_v9(con) -> None:
+    """v8 -> v9: el CHECK de historial_estados.origen acepta 'automatico'. SQLite no cambia un CHECK con ALTER, así que
+    se reconstruye la tabla copiando TODAS las filas tal cual (mismos id). DROP TABLE no dispara los triggers de DELETE.
+    Índice y triggers se quitan antes y los recrea _asegurar_historial() al final de conectar()."""
+    if not con.execute("SELECT 1 FROM sqlite_master WHERE name = 'historial_estados'").fetchone():
+        con.execute(f"PRAGMA user_version = {VERSION_DB}")      # base sin historial: _asegurar_historial la crea ya nueva
+        return
+    for nombre in DDL_HISTORIAL:
+        if nombre.startswith(("historial_sin", "ofertas_")):
+            con.execute(f"DROP TRIGGER IF EXISTS {nombre}")
+    con.execute("DROP INDEX IF EXISTS historial_por_oferta")
+    antes = con.execute("SELECT COUNT(*) FROM historial_estados").fetchone()[0]
+    con.execute("""CREATE TABLE historial_v9 (
+        id            INTEGER PRIMARY KEY AUTOINCREMENT,
+        url           TEXT NOT NULL,
+        estado_antes  TEXT NOT NULL,
+        fase_antes    TEXT NOT NULL,
+        fecha_antes   TEXT NOT NULL,
+        estado_nuevo  TEXT NOT NULL,
+        fase_nueva    TEXT NOT NULL,
+        fecha_nueva   TEXT NOT NULL,
+        cambiado_en   TEXT NOT NULL,
+        origen        TEXT NOT NULL CHECK (origen IN ('tablero', 'modal', 'lista', 'manual', 'deshacer', 'automatico')))""")
+    columnas = "id, url, estado_antes, fase_antes, fecha_antes, estado_nuevo, fase_nueva, fecha_nueva, cambiado_en, origen"
+    con.execute(f"INSERT INTO historial_v9 ({columnas}) SELECT {columnas} FROM historial_estados ORDER BY id")
+    con.execute("DROP TABLE historial_estados")
+    con.execute("ALTER TABLE historial_v9 RENAME TO historial_estados")
+    despues = con.execute("SELECT COUNT(*) FROM historial_estados").fetchone()[0]
+    if despues != antes:
+        raise ValueError(f"historial_estados: {antes} filas antes y {despues} después; no se migró nada")
     con.execute(f"PRAGMA user_version = {VERSION_DB}")
 
 
@@ -448,7 +482,7 @@ def conectar(path=None) -> sqlite3.Connection:
     version = con.execute("PRAGMA user_version").fetchone()[0]
 
     # Respaldo inmediato si la tabla ofertas existe pero la versión es v1 (0) o desconocida/incompatible
-    if existe and version not in (2, 3, 4, 5, 6, 7, VERSION_DB):
+    if existe and version not in (2, 3, 4, 5, 6, 7, 8, VERSION_DB):
         con.close()
         base, ext = os.path.splitext(path)
         respaldo = f"{base}_antigua_{datetime.now():%Y%m%d%H%M%S}{ext}"
@@ -496,8 +530,51 @@ def conectar(path=None) -> sqlite3.Connection:
                 _migrar_v8(con)
                 version = 8
 
+            # v8 -> v9
+            if version < 9:
+                _migrar_v9(con)
+                version = 9
+
     _asegurar_historial(con)
     return con
+
+
+DIAS_AUTOCIERRE = 30
+
+
+def cerrar_vencidas(con) -> int:
+    """Pasa a 'rechazada' («No seleccionada») las postuladas que llevan DIAS_AUTOCIERRE días o más en ese estado (según
+    el historial; sin historial, desde fecha_postulacion). Corre una vez por día de Chile: si ya corrió hoy, solo lee.
+    Devuelve cuántas cerró. Fase y fecha no cambian; queda en el historial con origen 'automatico'."""
+    hoy = ahora_chile().date()
+    if leer_ajuste(con, "autocierre").get("ultimo_dia") == hoy.isoformat():
+        return 0                                # ya corrió hoy: no toma el turno de escritura
+    cerradas = 0
+    with transaccion(con):                      # leer y escribir juntos: nada cambia entre medias
+        postuladas = con.execute("SELECT url, estado, fase, fecha_postulacion FROM ofertas "
+                                 "WHERE estado = 'postulada'").fetchall()
+        historial = {}
+        for r in con.execute("SELECT h.* FROM historial_estados h JOIN ofertas o ON o.url = h.url "
+                             "WHERE o.estado = 'postulada' ORDER BY h.id"):
+            historial.setdefault(r["url"], []).append(dict(r))
+        for p in postuladas:
+            desde_iso = en_fase_desde(historial.get(p["url"], []), p["estado"], p["fase"] or "")
+            if desde_iso:
+                desde = datetime.fromisoformat(desde_iso).astimezone(ZONA).date()
+            else:                               # sin historial (ofertas de antes de la Fase C): la fecha de postulación
+                try:
+                    desde = datetime.strptime(p["fecha_postulacion"], "%Y-%m-%d").date()
+                except (ValueError, TypeError):
+                    continue                    # sin fecha no se sabe la antigüedad: no se cierra
+
+            if (hoy - desde).days >= DIAS_AUTOCIERRE:
+                anterior = {"estado": p["estado"], "fase": p["fase"] or "", "fecha_postulacion": p["fecha_postulacion"] or ""}
+                actual = {**anterior, "estado": "rechazada"}
+                if _cambiar_seguimiento(con, p["url"], anterior, actual, "automatico"):
+                    cerradas += 1
+        con.execute("INSERT OR REPLACE INTO ajustes (clave, valor) VALUES ('autocierre', ?)",
+                    (json.dumps({"ultimo_dia": hoy.isoformat()}),))
+    return cerradas
 
 
 def _url_duplicada(con, f: dict):

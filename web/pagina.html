@@ -729,7 +729,7 @@ function listaDe(datos, pestana, sel) {
   if (!datos) return [];
   const base = pestana === "ofertas" ? datos.principal.filter(o => !CERRADOS.has(o.estado))
     : pestana === "sin_descripcion" || pestana === "explorar" ? (datos[pestana] || []).filter(o => !CERRADOS.has(o.estado))
-    : pestana === "seguimiento" ? gestionadas(datos).filter(o => o.estado === "revisada" || o.estado === "postulada" || o.estado === "entrevista" || o.estado === "rechazada")
+    : pestana === "seguimiento" ? gestionadas(datos).filter(o => o.estado === "revisada" || o.estado === "postulada" || o.estado === "entrevista")
     : pestana === "descartadas_usuario" ? gestionadas(datos).filter(o => o.estado === "descartada" || o.estado === "rechazada")
     : (datos[pestana] || []);
   return filtrarSeleccion(base, pestana, sel, datos.corridas);
@@ -777,6 +777,7 @@ const TXT = {
   dias: n => plural(n, "día", "días"),
   diasAnteriores: n => plural(n, "día anterior", "días anteriores"),
   ofertas: n => plural(n, "oferta", "ofertas"),
+  autocerradas: n => plural(n, "postulación de 30 días o más pasó", "postulaciones de 30 días o más pasaron") + " a «No seleccionada» (ver Descartadas)",
   masRecientes: n => plural(n, "más reciente", "más recientes"),
   descartadasMasRecientes: n => plural(n, "descartada más reciente", "descartadas más recientes"),
   respaldosIncompletos: n => plural(n, "respaldo incompleto", "respaldos incompletos"),
@@ -1313,6 +1314,7 @@ async function cargar() {
     S.datos = r.json;
     if (S.sel.tipo === "hora" && !corridas().some(c => c.id === S.sel.id)) S.sel = { tipo: "todas" };
     pintar();
+    if (r.json.autocerradas > 0) mostrarAviso(TXT.autocerradas(r.json.autocerradas));
   } else {
     pintarEstadoDb(null);
     if (r.status === 401) $("lista").replaceChildren(h("div", { class: "vacio" }, "Falta el token de acceso; revisa JT_TOKEN o los logs del contenedor."));
@@ -1967,7 +1969,7 @@ const AYUDA_PESTANA = {
   sin_descripcion: { titulo: "Descripción desconocida", texto: "Ofertas que llegaron sin descripción (a veces pasa con LinkedIn, Glassdoor o Jooble): la app no puede revisar su experiencia ni su nivel. Abre el aviso con ↗, copia la descripción completa y pégala en su tarjeta con «Guardar descripción». Si cumple, pasa a Ofertas; si no, queda descartada." },
   fuera_perfil: { titulo: "Fuera de perfil", texto: "Ofertas que la app apartó por no encajar con tu perfil, por ejemplo soporte o mesa de ayuda. Revísalas por si alguna te sirve; la razón de cada una aparece en su tarjeta. El interruptor «Incluir soporte TI» decide si se ven también en Ofertas." },
   sospechosas: { titulo: "Sospechosas", texto: "Ofertas con señales de posible estafa: piden un pago, datos bancarios o contacto solo por WhatsApp. No postules a ninguna sin verificar la empresa por otro medio." },
-  descartadas_usuario: { titulo: "Descartadas", texto: "Ofertas que tú descartaste. Para recuperar una, abre su tarjeta y cambia su estado a otro (Nueva, Revisada, etc.)." },
+  descartadas_usuario: { titulo: "Descartadas", texto: "Ofertas que tú descartaste y postulaciones «No seleccionada» (las marcas tú, o pasan solas tras 30 días en «Postulada» sin cambios). Para recuperar una, abre su tarjeta y cambia su estado a otro (Nueva, Revisada, etc.)." },
   descartadas: { titulo: "Descartadas por filtros", texto: "Ofertas que la app descartó sola (por experiencia, nivel, ubicación, práctica u otra regla). Sirven para comprobar que los filtros no están dejando fuera algo que sí te interesa. Si ves un patrón, avísame para ajustar la regla." }
 };
 const AYUDA_GENERAL = [
@@ -2220,7 +2222,8 @@ function columnaTablero(c, items) {
       if (o) moverEnTablero(o, c.id);
     } },
     h("div", { class: "kanban-col-header" }, h("h3", {}, c.nombre), h("span", { class: "cuenta" }, items.length)),
-    h("div", { class: "kanban-col-items" }, items.length ? items.map(tarjetaTablero) : h("div", { class: "kanban-vacio" }, "Sin ofertas aquí")));
+    h("div", { class: "kanban-col-items" }, items.length ? items.map(tarjetaTablero) : h("div", { class: "kanban-vacio" },
+      c.id === "R" ? "Suelta aquí una oferta no seleccionada: pasa a Descartadas" : "Sin ofertas aquí")));
   return col;
 }
 function tableroSeguimiento(filas) {

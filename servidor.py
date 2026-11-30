@@ -332,7 +332,11 @@ def crear_servidor(app: Aplicacion, puerto: int = None, host: str = None) -> Thr
             if ruta == "/api/ofertas":
                 con = app.conexion()
                 try:
-                    return self._json(200, buscar.ofertas_para_pagina(con))
+                    try:
+                        cerradas = buscar.cerrar_vencidas(con)
+                    except buscar.BaseOcupada:
+                        cerradas = 0             # otra escritura en curso: se intenta en la próxima carga
+                    return self._json(200, {**buscar.ofertas_para_pagina(con), "autocerradas": cerradas})
                 finally:
                     con.close()
             if ruta == "/api/exportar":

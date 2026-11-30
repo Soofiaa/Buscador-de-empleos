@@ -79,7 +79,7 @@ def post(puerto, ruta, cuerpo):
 def test_base_nueva_trae_los_6_objetos_y_sigue_en_v7(tmp_path):
     con = buscar.conectar(str(tmp_path / "n.db"))
     assert objetos(con) == OBJETOS and len(OBJETOS) == 6
-    assert con.execute("PRAGMA user_version").fetchone()[0] == 8                 # v8 (fase 3): solo corridas.grupo; el historial sigue aditivo
+    assert con.execute("PRAGMA user_version").fetchone()[0] == 9                 # v9: el historial acepta el origen automatico
 
 
 def test_un_trigger_o_el_indice_borrado_se_recrea_al_conectar(db):
