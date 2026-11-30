@@ -198,7 +198,7 @@ SQLite en `config.DB_PATH` (fuera de OneDrive). En Docker: `/datos/ofertas.db` d
 
 - Modo WAL, `busy_timeout` de 15 s.
 - Escrituras con `transaccion` (`BEGIN IMMEDIATE`).
-- Versión del esquema en `PRAGMA user_version` (`VERSION_DB = 7`). Migraciones: `_migrar_v2`, `_migrar_v3`, `_migrar_v4`.
+- Versión del esquema en `PRAGMA user_version` (`VERSION_DB = 9`). Migraciones: `_migrar_v2`, `_migrar_v3`, `_migrar_v4`.
   Una base de versión desconocida se respalda como `*_antigua_<fecha>.db` antes de crearla de nuevo.
 
 Tablas: `ofertas`, `corridas`, `terminos_no_disponibles`, `ajustes`, `alertas`, `pruebas_fuentes`,
