@@ -89,6 +89,8 @@ LIMITES_POR_RUTA = {"/api/nota": 64_000, "/api/oferta/manual": 64_000, "/api/des
                     # 10.000 caracteres x hasta 4 bytes UTF-8 (emojis) + el JSON: 48 KB; por encima, 413 antes de leer
                     "/api/aviso/ia": 48_000}   # 5000 caracteres x 12 bytes si el cliente los escapa como \uXXXX
 MAXIMO_A_DESCARTAR = 1_000_000      # un cuerpo demasiado grande se lee (hasta aquí) y se descarta antes del 413
+# rutas de las listas de términos editables -> su clave en la tabla ajustes (buscar.LISTAS_TERMINOS)
+RUTAS_TERMINOS = {f"/api/ajustes/{clave}": clave for clave in buscar.LISTAS_TERMINOS}
 # CSP (M1): script-src SIN 'unsafe-inline' (solo el script de la página, con nonce por respuesta: MARCADOR_NONCE). Así un
 # script inyectado (p. ej. un innerHTML que se colara) no se ejecuta.
 # EXCEPCIÓN DOCUMENTADA: style-src-attr 'unsafe-inline'. La página pinta ~57 atributos style="..." vía h(). Un nonce no
@@ -356,10 +358,10 @@ def crear_servidor(app: Aplicacion, puerto: int = None, host: str = None) -> Thr
                     return self._json(200, {"incluir": buscar.leer_ajuste(con, "soporte")["incluir"]})
                 finally:
                     con.close()
-            if ruta == "/api/ajustes/puestos":
+            if ruta in RUTAS_TERMINOS:
                 con = app.conexion()
                 try:
-                    return self._json(200, {"lista": buscar.leer_puestos(con)})
+                    return self._json(200, {"lista": buscar.leer_terminos(con, RUTAS_TERMINOS[ruta])})
                 finally:
                     con.close()
             if ruta == "/api/ajustes/exclusiones":
@@ -485,7 +487,8 @@ def crear_servidor(app: Aplicacion, puerto: int = None, host: str = None) -> Thr
                 "/api/nota": lambda con, d: {"oferta": buscar.actualizar_seguimiento(
                     con, d.get("url"), {k: v for k, v in d.items() if k != "url"})},
                 "/api/ajustes/soporte": lambda con, d: buscar.guardar_soporte(con, d),
-                "/api/ajustes/puestos": lambda con, d: buscar.guardar_puestos(con, d),
+                **{ruta: (lambda con, d, clave=clave: buscar.guardar_terminos(con, clave, d))
+                   for ruta, clave in RUTAS_TERMINOS.items()},
                 "/api/ajustes/exclusiones": lambda con, d: buscar.guardar_exclusiones(con, d),
                 "/api/ajustes/ubicaciones": lambda con, d: buscar.guardar_ubicaciones(con, d),
                 "/api/oferta/manual": lambda con, d: {"oferta": buscar.crear_oferta_manual(con, d)},
