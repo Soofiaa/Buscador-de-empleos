@@ -32,7 +32,7 @@ TERMINOS_B = [
 # con la ubicación escrita ("Santiago, Chile"). Es un rodeo: ver probar_fuentes.py.
 # Google está desactivado: JobSpy recibe "Google returned no job data" (probado 2026-10-10).
 # Para reintentarlo, agrégalo a la lista: SITIOS = ["indeed", "glassdoor", "google"]
-SITIOS = ["indeed", "glassdoor", "getonboard", "himalayas", "jobicy", "remotefirstjobs", "bne", "trabajando", "chiletrabajos", "chumi", "laborum", "linkedin", "weworkremotely", "arbeitnow"]   # jooble: fuera (2-11, no trae ofertas útiles; el módulo queda por si se reactiva)
+SITIOS = ["indeed", "glassdoor", "getonboard", "himalayas", "bne", "trabajando", "chiletrabajos", "chumi", "laborum", "linkedin", "weworkremotely", "arbeitnow"]   # jooble, jobicy, remotefirstjobs: fuera (no traen ofertas útiles)
 
 # ---- Fuentes con riesgo aceptado (auditoría C1 + A1). Decisión explícita de Sofia, 2026-11-12: AMBAS QUEDAN ACTIVAS.
 # Para apagar una fuente, pon su flag en False: deja de consultarse en la búsqueda y de leerse desde un enlace pegado, y
@@ -77,6 +77,12 @@ TERMINOS_LINKEDIN = [
     "analista funcional",
     "analista de procesos",
     "automatizacion",
+]
+
+TERMINOS_GLASSDOOR = [
+    "analista funcional", "QA", "tester", "business analyst", "analista de sistemas",
+    "desarrollador python", "desarrollador backend", "analista de procesos",
+    "analista de datos",
 ]
 # ---- Explorar remotos (botón aparte): roles fuera de tu perfil TI que podrían calzar, SOLO remotos ----
 # Indeed los busca como "<término> remoto" en Chile (Himalayas y Jobicy, con TERMINOS_EXPLORAR_EN). Las fuentes remotas

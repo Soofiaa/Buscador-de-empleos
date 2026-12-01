@@ -189,10 +189,21 @@ def terminos_puestos_default() -> list[str]:
     return list(config.TERMINOS_A) + list(config.TERMINOS_B)
 
 
-def leer_puestos(con) -> list[str]:
-    """Puestos que busca Indeed: la lista guardada en ajustes (clave 'puestos'), o los de config si no hay ninguna
-    o si lo guardado ya no pasa la validación (así una búsqueda nunca queda sin términos por un dato roto)."""
-    fila = con.execute("SELECT valor FROM ajustes WHERE clave = 'puestos'").fetchone()
+# Listas de términos editables desde Ajustes: clave en la tabla `ajustes` -> valor por defecto (de config). La lista
+# de Indeed es 'puestos'; las demás siguen el mismo mecanismo. config.py solo guarda los valores por defecto.
+LISTAS_TERMINOS = {
+    "puestos": terminos_puestos_default,
+    "puestos_linkedin": lambda: list(config.TERMINOS_LINKEDIN),
+    "puestos_glassdoor": lambda: list(config.TERMINOS_GLASSDOOR),
+    "puestos_secundarios": lambda: list(config.TERMINOS_SECUNDARIOS),
+}
+
+
+def leer_terminos(con, clave: str) -> list[str]:
+    """La lista guardada en ajustes con esa clave, o la de config si no hay ninguna o si lo guardado ya no pasa la
+    validación (así una búsqueda nunca queda sin términos por un dato roto)."""
+    defecto = LISTAS_TERMINOS[clave]
+    fila = con.execute("SELECT valor FROM ajustes WHERE clave = ?", (clave,)).fetchone()
     if fila:
         try:
             lista, errores = puestos.validar(json.loads(fila[0]).get("lista"))
@@ -200,20 +211,62 @@ def leer_puestos(con) -> list[str]:
             lista, errores = [], ["dato no legible"]
         if lista and not errores:
             return lista
-    return terminos_puestos_default()
+    return defecto()
 
 
-def guardar_puestos(con, datos) -> dict:
-    """POST /api/ajustes/puestos: solo {"lista": [...]}. Si algún puesto no pasa la validación, no se guarda nada."""
+def guardar_terminos(con, clave: str, datos) -> dict:
+    """POST /api/ajustes/<clave>: solo {"lista": [...]}. Si algún término no pasa la validación, no se guarda nada."""
+    if clave not in LISTAS_TERMINOS:
+        raise ErrorDatos(404, "lista de términos desconocida")
     if not isinstance(datos, dict) or set(datos) != {"lista"}:
         raise ErrorDatos(400, 'se espera {"lista": [...]}')
     lista, errores = puestos.validar(datos["lista"])
     if errores:
         raise ErrorDatos(400, "; ".join(errores))
     with transaccion(con):
-        con.execute("INSERT OR REPLACE INTO ajustes (clave, valor) VALUES ('puestos', ?)",
-                    (json.dumps({"lista": lista}, ensure_ascii=False),))
+        con.execute("INSERT OR REPLACE INTO ajustes (clave, valor) VALUES (?, ?)",
+                    (clave, json.dumps({"lista": lista}, ensure_ascii=False)))
     return {"lista": lista}
+
+
+def leer_puestos(con) -> list[str]:
+    """Puestos que busca Indeed (clave 'puestos')."""
+    return leer_terminos(con, "puestos")
+
+
+def guardar_puestos(con, datos) -> dict:
+    """POST /api/ajustes/puestos."""
+    return guardar_terminos(con, "puestos", datos)
+
+
+def leer_puestos_linkedin(con) -> list[str]:
+    """Puestos que busca LinkedIn (clave 'puestos_linkedin')."""
+    return leer_terminos(con, "puestos_linkedin")
+
+
+def guardar_puestos_linkedin(con, datos) -> dict:
+    """POST /api/ajustes/puestos_linkedin."""
+    return guardar_terminos(con, "puestos_linkedin", datos)
+
+
+def leer_puestos_glassdoor(con) -> list[str]:
+    """Puestos que busca Glassdoor (clave 'puestos_glassdoor')."""
+    return leer_terminos(con, "puestos_glassdoor")
+
+
+def guardar_puestos_glassdoor(con, datos) -> dict:
+    """POST /api/ajustes/puestos_glassdoor."""
+    return guardar_terminos(con, "puestos_glassdoor", datos)
+
+
+def leer_puestos_secundarios(con) -> list[str]:
+    """Puestos secundarios (Get on Board, etc.)."""
+    return leer_terminos(con, "puestos_secundarios")
+
+
+def guardar_puestos_secundarios(con, datos) -> dict:
+    """POST /api/ajustes/puestos_secundarios."""
+    return guardar_terminos(con, "puestos_secundarios", datos)
 
 
 def leer_ubicaciones(con) -> dict:
@@ -940,8 +993,9 @@ def _vigilar_429(limpiar: bool = True):
     «Explorar» no limpia: si la búsqueda normal ya recibió un 429 de Indeed, tampoco insiste."""
     if limpiar:
         _VIGIA_429.frenadas.clear()
-    for nombre in ("LinkedIn", "Glassdoor", "Indeed"):
-        registro = logging.getLogger(f"JobSpy:{nombre}")
+    for nombre in ("LinkedIn", "Glassdoor", "Indeed", "JobSpy:LinkedIn", "JobSpy:Glassdoor", "JobSpy:Indeed",
+                   "JobSpy", "jobspy"):
+        registro = logging.getLogger(nombre)
         if _VIGIA_429 not in registro.handlers:
             registro.addHandler(_VIGIA_429)
 
@@ -1047,12 +1101,18 @@ def buscar_ofertas(con, fuentes=None) -> int:
     ubic = leer_ubicaciones(con)
     lugares = list(ubic["lista"]) + ([REMOTO] if ubic["remoto"] else [])
     terminos_indeed = leer_puestos(con)     # la lista libre que el usuario edita, o la de config
-    terminos_linkedin = config.TERMINOS_LINKEDIN
+    terminos_linkedin = leer_puestos_linkedin(con)
+    terminos_glassdoor = leer_puestos_glassdoor(con)
+    terminos_secundarios = leer_puestos_secundarios(con)
     plan = [(s, t, l) for s in sitios if s not in PORTALES
             for t in (terminos_indeed if s == "indeed"
                       else terminos_linkedin if s == "linkedin"
-                      else [""] if s in APIS_REMOTAS else config.TERMINOS_SECUNDARIOS)
-            for l in (["Chile"] if s in APIS_REMOTAS else config.UBICACIONES_SOLO.get(s, lugares))]   # las APIs no usan ubicación ni término
+                      else terminos_glassdoor if s == "glassdoor"
+                      else terminos_secundarios if s == "getonboard"
+                      else [""] if s in APIS_REMOTAS else terminos_secundarios)
+            for l in (["Chile"] if s in APIS_REMOTAS
+                      else ubic["lista"] if s == "indeed"       # Indeed: sin la consulta remota
+                      else config.UBICACIONES_SOLO.get(s, lugares))]
     # LinkedIn no va en ráfaga: sus consultas se intercalan con los turnos de las demás fuentes (ver _intercalar)
     for sitio in config.DISTANCIAR:
         plan = _intercalar(plan, sitio)
