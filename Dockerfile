@@ -15,15 +15,18 @@ WORKDIR /app
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 # Chromium sin ventana para Laborum (laborum.py), con sus librerías del sistema
-RUN python -m playwright install --with-deps --only-shell chromium \
-    && rm -rf /var/lib/apt/lists/*
+# Permisos para el usuario jt (auditoría M2)
+ENV PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+RUN mkdir -p /ms-playwright && \
+    python -m playwright install --with-deps --only-shell chromium && \
+    rm -rf /var/lib/apt/lists/*
 
 COPY *.py ./
 COPY web/ ./web/
 # UID/GID fijos 1000 (no de sistema): coinciden con la migración del volumen (chown -R 1000:1000 /datos, NOTAS.md)
 RUN mkdir -p /datos /respaldos && \
     groupadd --gid 1000 jt && useradd --uid 1000 --gid 1000 --no-create-home --shell /usr/sbin/nologin jt && \
-    chown -R jt:jt /app /datos /respaldos
+    chown -R jt:jt /app /datos /respaldos /ms-playwright
     
 VOLUME ["/datos", "/respaldos"]
 EXPOSE 8765

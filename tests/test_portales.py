@@ -474,13 +474,14 @@ def test_jobspy_pausa_por_fuente_y_se_detiene_ante_429(con, monkeypatch):
     monkeypatch.setitem(sys.modules, "jobspy", type(sys)("jobspy"))
     sys.modules["jobspy"].scrape_jobs = scrape_jobs
     monkeypatch.setattr(config, "SITIOS", ["linkedin", "glassdoor"])
-    monkeypatch.setattr(config, "TERMINOS_SECUNDARIOS", ["qa", "tester"])
+    monkeypatch.setattr(config, "TERMINOS_LINKEDIN", ["qa", "tester"])
+    monkeypatch.setattr(config, "TERMINOS_GLASSDOOR", ["qa"])
     monkeypatch.setattr(config, "UBICACIONES", ["Santiago, Chile"])
     monkeypatch.setattr(config, "INCLUIR_REMOTO", False)
     monkeypatch.setattr(buscar.time, "sleep", pausas.append)
     monkeypatch.setattr(buscar, "_say", lambda m: None)
     buscar.buscar_ofertas(con)
-    assert llamadas == ["linkedin", "glassdoor", "glassdoor"]        # tras el 429, LinkedIn no se vuelve a consultar
+    assert llamadas == ["linkedin", "glassdoor"]        # tras el 429, LinkedIn no se vuelve a consultar
     assert 4.0 <= pausas[0] <= 6.0 and all(3.0 <= p <= 5.0 for p in pausas[1:])
     detalle = json.loads(con.execute("SELECT detalle FROM corridas").fetchone()[0])
     assert any("LinkedIn respondió 429" in a for a in detalle["avisos"])

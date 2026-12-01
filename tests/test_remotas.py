@@ -190,8 +190,12 @@ def test_rfj_buscar_usa_la_api_y_filtra(monkeypatch):
 
 
 def test_remotas_estan_en_las_fuentes_y_nombres():
-    for s in ("himalayas", "jobicy", "remotefirstjobs"):
+    for s in ("himalayas",):
         assert s in config.SITIOS and s in config.NOMBRE_FUENTE and s in config.MAX_ANTIGUEDAD_DIAS
+        assert s in buscar.APIS_REMOTAS
+    for s in ("jobicy", "remotefirstjobs"):    # fuera de SITIOS, módulos y nombres quedan disponibles
+        assert s not in config.SITIOS
+        assert s in config.NOMBRE_FUENTE and s in config.MAX_ANTIGUEDAD_DIAS
         assert s in buscar.APIS_REMOTAS
 
 
@@ -203,8 +207,7 @@ def test_remotas_son_una_consulta_por_corrida(monkeypatch):
     plan = [(s, t, l) for s in config.SITIOS if s not in buscar.PORTALES
             for t in ([""] if s in buscar.APIS_REMOTAS else [config.TERMINOS_SECUNDARIOS[0]])
             for l in (["Chile"] if s in buscar.APIS_REMOTAS else ["Santiago, Chile"])]
-    assert ("himalayas", "", "Chile") in plan and ("jobicy", "", "Chile") in plan
-    assert ("remotefirstjobs", "", "Chile") in plan
+    assert ("himalayas", "", "Chile") in plan
     assert sum(1 for p in plan if p[0] == "himalayas") == 1
 
 
