@@ -26,6 +26,22 @@ manda lo más reciente y corrige la nota.
   `babb3a8573084e1da3580aa449771557801532b8f7cdc9883713752a1bce20cb`): en la prueba del Caso 2 la base en vivo se
   sobrescribió con la referencia v8 en vez de apartarse. El contenido no se perdió: el respaldo era de minutos antes
   y su sha256 es idéntico al de la referencia del despliegue del arreglo. Detalle completo en `REVERSION_FASE_A.md`.
+
+- **Despliegue manual del paquete de búsqueda + arreglo de Laborum (30-11-2026, `main` `c7b0b34`):**
+  - Imagen anterior etiquetada para volver atrás: `job-tracker:pre-busqueda-20261130` = `sha256:8fb6da04fe0e`
+    (la del contenedor `jobtracker` antes de reconstruir).
+  - Imagen nueva: `job-tracker-jobtracker:latest` = `sha256:03d6ae6a2450`, contenedor `jobtracker` `ceb350ed8062`,
+    `healthy`, puerto 127.0.0.1:8765, volumen `job-tracker_jt_datos`.
+  - Referencia fresca de la base en vivo (API de backup): `ofertas_manual_20261130-231719.db`, sha256
+    `904729b70a22d0b8b558b5eb974c62ad6635414266656572ea6883c03e759bdd`, integridad ok, bytes 45080576,
+    fecha 2026-11-30 23:17. Copia verificada dentro del volumen como
+    `/datos/ofertas_ref_busqueda_20261130.db` (sha256 idéntico, dueño 1000:1000).
+  - Verificaciones: PLAYWRIGHT_BROWSERS_PATH=/ms-playwright; grep -c BaseMasNueva en buscar.py = 3;
+    puestos_linkedin presente en buscar.py; prueba de Laborum como usuario 1000:1000 con Chromium/Playwright -> ok;
+    PRAGMA user_version = 9, integrity_check ok, ofertas 11457, postuladas 30, historial 805 (iguales a la referencia
+    fresca), listado de /datos sin ningún *_antigua_*; /api/estado ok y GET /api/ajustes/puestos_linkedin devuelve la
+    lista por defecto (con token). Reglas de /datos respetadas: nada copiado encima de ofertas.db, respaldo verificado
+    por sha256 antes y después, dueño 1000:1000 tras la copia en el volumen.
 - **Caso 2 PROBADO (30-11-2026)** en ida (v8) y vuelta (v9), con tres desviaciones registradas en
   `REVERSION_FASE_A.md`. De ahí salen tres reglas obligatorias para cualquier operación en `/datos`: apartar la base en
   vivo antes de poner una referencia, volver desde el archivo apartado, y dueño `1000:1000` antes de levantar.
