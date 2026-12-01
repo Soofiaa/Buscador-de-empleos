@@ -66,23 +66,24 @@ TERMINOS_SECUNDARIOS = [
     "automatizacion de procesos", "analista de pruebas", "soporte tecnico", "mesa de ayuda", "analista de negocio",
 ]
 
-# Puestos que efectivamente devuelven resultados en LinkedIn, para reducir el tiempo de búsqueda
+# Puestos que efectivamente devuelven resultados en LinkedIn, para reducir el tiempo de búsqueda.
+# Orden aprobado: los cuatro primeros en esa secuencia, después los restantes en su orden relativo.
 TERMINOS_LINKEDIN = [
-    "desarrollador",
-    "programador",
     "analista de sistemas",
+    "desarrollador",
     "QA",
+    "analista funcional",
+    "programador",
     "tester",
     "analista de datos",
-    "analista funcional",
     "analista de procesos",
     "automatizacion",
 ]
 
 TERMINOS_GLASSDOOR = [
-    "analista funcional", "QA", "tester", "business analyst", "analista de sistemas",
-    "desarrollador python", "desarrollador backend", "analista de procesos",
-    "analista de datos",
+    "analista de sistemas", "QA", "analista de procesos", "automatizacion de procesos",
+    "analista de mejora", "business analyst", "analista funcional", "devops jr",
+    "desarrollador backend",
 ]
 # ---- Explorar remotos (botón aparte): roles fuera de tu perfil TI que podrían calzar, SOLO remotos ----
 # Indeed los busca como "<término> remoto" en Chile (Himalayas y Jobicy, con TERMINOS_EXPLORAR_EN). Las fuentes remotas

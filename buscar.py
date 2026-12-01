@@ -993,9 +993,8 @@ def _vigilar_429(limpiar: bool = True):
     «Explorar» no limpia: si la búsqueda normal ya recibió un 429 de Indeed, tampoco insiste."""
     if limpiar:
         _VIGIA_429.frenadas.clear()
-    for nombre in ("LinkedIn", "Glassdoor", "Indeed", "JobSpy:LinkedIn", "JobSpy:Glassdoor", "JobSpy:Indeed",
-                   "JobSpy", "jobspy"):
-        registro = logging.getLogger(nombre)
+    for nombre in ("LinkedIn", "Glassdoor", "Indeed"):
+        registro = logging.getLogger(f"JobSpy:{nombre}")
         if _VIGIA_429 not in registro.handlers:
             registro.addHandler(_VIGIA_429)
 

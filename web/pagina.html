@@ -1169,27 +1169,27 @@ function pintarEstadoDb(e) {
 }
 
 // ---------- datos
-// ---------- puestos que busca Indeed (lista editable; el servidor valida y responde con los errores)
+// ---------- puestos que busca cada fuente (lista editable; el servidor valida y responde con los errores)
 const PUESTOS_MAX = 80;
-function pintarPuestos(lista) {
-  const panel = $("puestos-panel");
+function pintarPuestos(panelId, clave, lista, titulo) {
+  const panel = $(panelId);
   const area = h("textarea", { 
     class: "input-nota", 
     style: "min-height:200px; font-family:monospace; font-size:.85rem;",
     placeholder: "Escribe un puesto por línea.\nEjemplo:\ndesarrollador\nanalista funcional"
   }, lista.join("\n"));
   const errores = h("div", { class: "sub", role: "alert", style: "color:var(--rojo); font-size:.78rem; margin-top:4px;" });
-  const guardar = h("button", { class: "boton sec ancho", type: "button", style: "margin-top:10px; justify-content:center;" }, "💾 Guardar puestos");
+  const guardar = h("button", { class: "boton sec ancho", type: "button", style: "margin-top:10px; justify-content:center;" }, "💾 Guardar " + (titulo || "puestos"));
   
   guardar.onclick = async () => {
     const lineas = area.value.split("\n").map(l => l.trim()).filter(l => l.length > 0);
     errores.textContent = "";
     guardar.disabled = true;
-    const r = await api("/api/ajustes/puestos", { lista: lineas });
+    const r = await api("/api/ajustes/" + clave, { lista: lineas });
     guardar.disabled = false;
     if (!r.ok) { errores.textContent = mensajeError(r.status, r.json); return; }
-    mostrarAviso("Puestos guardados: se usan en la próxima búsqueda");
-    pintarPuestos(r.json.lista);
+    mostrarAviso(titulo ? (titulo + " guardados") : "Puestos guardados: se usan en la próxima búsqueda");
+    cargarPuestoPanel(panelId, clave, titulo);
   };
 
   panel.replaceChildren(
@@ -1197,9 +1197,25 @@ function pintarPuestos(lista) {
     area, errores, guardar);
 }
 async function cargarPuestos() {
-  const r = await api("/api/ajustes/puestos");
-  if (r.ok) pintarPuestos(r.json.lista);
-  else $("puestos-panel").replaceChildren(h("p", { class: "nota" }, "No se pudieron cargar los puestos."));
+  const titulos = {
+    "puestos-panel": "Puestos",
+    "puestos-linkedin-panel": "LinkedIn",
+    "puestos-glassdoor-panel": "Glassdoor",
+    "puestos-secundarios-panel": "Secundarios",
+  };
+  for (const [panel, clave] of Object.entries({
+    "puestos-panel": "puestos",
+    "puestos-linkedin-panel": "puestos_linkedin",
+    "puestos-glassdoor-panel": "puestos_glassdoor",
+    "puestos-secundarios-panel": "puestos_secundarios",
+  })) {
+    await cargarPuestoPanel(panel, clave, titulos[panel]);
+  }
+}
+async function cargarPuestoPanel(panelId, clave, titulo) {
+  const r = await api("/api/ajustes/" + clave);
+  if (r.ok) pintarPuestos(panelId, clave, r.json.lista, titulo);
+  else $(panelId).replaceChildren(h("p", { class: "nota" }, "No se pudieron cargar los puestos."));
 }
 
 // ---------- plataformas de la corrida (se recuerda en este navegador; por defecto, todas marcadas)
