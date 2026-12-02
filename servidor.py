@@ -83,6 +83,17 @@ if not (os.environ.get("JT_TOKEN") or config.JT_TOKEN):
 MARCADOR_TOKEN = "__JT_TOKEN__"
 
 LOCALES = ("127.0.0.1", "localhost", "[::1]")
+
+
+def _origenes_extra() -> tuple:
+    """Hosts extra permitidos, declarados en JT_ORIGENES_EXTRA (separados por comas):
+    p. ej. la IP de Tailscale cuando la app corre en el servidor. Sin la variable,
+    la guarda queda exactamente como siempre."""
+    bruto = os.environ.get("JT_ORIGENES_EXTRA", "")
+    return tuple(h.strip() for h in bruto.split(",") if h.strip())
+
+
+LOCALES = LOCALES + _origenes_extra()
 LIMITE_CUERPO = 10_000
 # rutas con textos largos: 5000 caracteres con tildes o emojis ocupan más de 10 KB en UTF-8
 LIMITES_POR_RUTA = {"/api/nota": 64_000, "/api/oferta/manual": 64_000, "/api/descripcion": 64_000,

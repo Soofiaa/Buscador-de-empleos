@@ -207,6 +207,24 @@ def test_rechaza_host_y_origen_no_locales(srv):
     assert pedir(puerto, "GET", "/api/ofertas", None, {"Host": f"localhost:{puerto}"})[0] == 200
 
 
+def test_origenes_extra_de_entorno(monkeypatch):
+    monkeypatch.delenv("JT_ORIGENES_EXTRA", raising=False)
+    assert servidor._origenes_extra() == ()
+    monkeypatch.setenv("JT_ORIGENES_EXTRA", "100.102.130.51")
+    assert servidor._origenes_extra() == ("100.102.130.51",)
+    monkeypatch.setenv("JT_ORIGENES_EXTRA", " 100.102.130.51 , ejemplo.local ,,")
+    assert servidor._origenes_extra() == ("100.102.130.51", "ejemplo.local")
+
+
+def test_acepta_host_extra_declarado(srv, monkeypatch):
+    _, puerto, _ = srv
+    monkeypatch.setattr(servidor, "LOCALES", servidor.LOCALES + ("100.102.130.51",))
+    assert pedir(puerto, "GET", "/api/ofertas", None, {"Host": "100.102.130.51:8765"})[0] == 200
+    assert pedir(puerto, "GET", "/api/ofertas", None, {"Origin": "http://100.102.130.51:8765"})[0] == 200
+    # un host no declarado sigue rechazado aunque la lista tenga extras
+    assert pedir(puerto, "GET", "/api/ofertas", None, {"Host": "evil.example.com"})[0] == 403
+
+
 def test_busqueda_en_segundo_plano_con_progreso_y_un_solo_hilo(srv):
     app, puerto, liberar = srv
     assert pedir(puerto, "POST", "/api/buscar", {})[0] == 202
